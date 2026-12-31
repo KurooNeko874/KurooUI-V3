@@ -705,6 +705,7 @@ function SettingsPanel.new(window)
 		end
 		if input.UserInputType == Enum.UserInputType.Keyboard then
 			self._listeningKey = false
+			window._rebindSuppressUntil = os.clock() + 0.15
 			if input.KeyCode ~= Enum.KeyCode.Escape then
 				window.ToggleKey = input.KeyCode
 			end

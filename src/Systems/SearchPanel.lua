@@ -507,6 +507,9 @@ function SearchPanel:SetOpen(isOpen)
 		end
 	else
 		self._animGen += 1
+		if self.SearchBox and self.SearchBox:IsFocused() then
+			pcall(function() self.SearchBox:ReleaseFocus() end)
+		end
 		self.Panel.Visible = false
 		if not (self.Window.SettingsPanel and self.Window.SettingsPanel.Open) then
 			if self.Window.SectionBarWrap then self.Window.SectionBarWrap.Visible = true end

@@ -165,6 +165,7 @@ function Keybind.new(section, config)
 		if self.Listening then
 			if input.UserInputType == Enum.UserInputType.Keyboard then
 				self.Listening = false
+				window._rebindSuppressUntil = os.clock() + 0.15
 				anim:Tween(bindStroke, { Color = theme:Get("BorderSubtle"), Transparency = 0.86 }, "Hover")
 				if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
 					self:Set(nil)
@@ -174,13 +175,14 @@ function Keybind.new(section, config)
 			elseif input.UserInputType == Enum.UserInputType.MouseButton2
 				or input.UserInputType == Enum.UserInputType.MouseButton3 then
 				self.Listening = false
+				window._rebindSuppressUntil = os.clock() + 0.15
 				anim:Tween(bindStroke, { Color = theme:Get("BorderSubtle"), Transparency = 0.86 }, "Hover")
 				self:Set(input.UserInputType)
 			end
 			return
 		end
 
-		if gameProcessed or window:IsMobile() or not matchesKey(input) then
+		if gameProcessed or window:IsMobile() or uis:GetFocusedTextBox() ~= nil or not matchesKey(input) then
 			return
 		end
 

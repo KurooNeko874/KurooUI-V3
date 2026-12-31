@@ -1,7 +1,7 @@
 --[[
     KurooUI V3 (Tri-Dock Glassmorphism Edition)
     Built from scratch | PC & Mobile Roblox Luau UI Library
-    Generated: 2026-12-31 16:01:23
+    Generated: 2026-12-31 23:56:27
 ]]
 
 local __KUROO_MODULES = {}
@@ -3758,6 +3758,7 @@ function Keybind.new(section, config)
 		if self.Listening then
 			if input.UserInputType == Enum.UserInputType.Keyboard then
 				self.Listening = false
+				window._rebindSuppressUntil = os.clock() + 0.15
 				anim:Tween(bindStroke, { Color = theme:Get("BorderSubtle"), Transparency = 0.86 }, "Hover")
 				if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
 					self:Set(nil)
@@ -3767,13 +3768,14 @@ function Keybind.new(section, config)
 			elseif input.UserInputType == Enum.UserInputType.MouseButton2
 				or input.UserInputType == Enum.UserInputType.MouseButton3 then
 				self.Listening = false
+				window._rebindSuppressUntil = os.clock() + 0.15
 				anim:Tween(bindStroke, { Color = theme:Get("BorderSubtle"), Transparency = 0.86 }, "Hover")
 				self:Set(input.UserInputType)
 			end
 			return
 		end
 
-		if gameProcessed or window:IsMobile() or not matchesKey(input) then
+		if gameProcessed or window:IsMobile() or uis:GetFocusedTextBox() ~= nil or not matchesKey(input) then
 			return
 		end
 
@@ -6629,6 +6631,9 @@ function SearchPanel:SetOpen(isOpen)
 		end
 	else
 		self._animGen += 1
+		if self.SearchBox and self.SearchBox:IsFocused() then
+			pcall(function() self.SearchBox:ReleaseFocus() end)
+		end
 		self.Panel.Visible = false
 		if not (self.Window.SettingsPanel and self.Window.SettingsPanel.Open) then
 			if self.Window.SectionBarWrap then self.Window.SectionBarWrap.Visible = true end
@@ -7361,6 +7366,7 @@ function SettingsPanel.new(window)
 		end
 		if input.UserInputType == Enum.UserInputType.Keyboard then
 			self._listeningKey = false
+			window._rebindSuppressUntil = os.clock() + 0.15
 			if input.KeyCode ~= Enum.KeyCode.Escape then
 				window.ToggleKey = input.KeyCode
 			end
@@ -9793,9 +9799,26 @@ function Window.new(deps, config)
 	-- ============================================================
 	self.MobileToggle = MobileToggleModule.new(self, config.MobileButton)
 
-	signals:Connect(Utility.Services.UserInputService.InputBegan, function(input, gameProcessed)
+	local uis = Utility.Services.UserInputService
+	signals:Connect(uis.InputBegan, function(input, gameProcessed)
 		if gameProcessed or self:IsMobile() then
 			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		-- Jangan buka/tutup UI saat user sedang mengetik di Chat atau TextBox mana pun
+		if uis:GetFocusedTextBox() ~= nil then
+			return
+		end
+		-- Jangan toggle saat sedang rebind tombol ToggleKey atau Keybind komponen
+		if (self.SettingsPanel and self.SettingsPanel._listeningKey) or os.clock() < (self._rebindSuppressUntil or 0) then
+			return
+		end
+		for _, meta in ipairs(self.Elements) do
+			if meta.Type == "Keybind" and meta.Object and meta.Object.Listening then
+				return
+			end
 		end
 		if self.ToggleKey and input.KeyCode == self.ToggleKey then
 			self:Toggle()
@@ -10128,6 +10151,11 @@ function Window:SetVisible(state)
 	local anim = self.Animator
 
 	if state then
+		-- Lepaskan fokus TextBox yang tertinggal saat membuka UI
+		local focused = self.Utility.Services.UserInputService:GetFocusedTextBox()
+		if focused then
+			pcall(function() focused:ReleaseFocus() end)
+		end
 		if self.Sound then self.Sound:Play("Open") end
 		self.MobileToggle:SetVisible(false)
 		self:PlayOpenAnimation()
@@ -10135,6 +10163,11 @@ function Window:SetVisible(state)
 			self._animating = false
 		end)
 	else
+		-- Lepaskan fokus TextBox milik UI saat disembunyikan agar tidak tetap bisa diketik saat tertutup
+		local focused = self.Utility.Services.UserInputService:GetFocusedTextBox()
+		if focused and self.ScreenGui and focused:IsDescendantOf(self.ScreenGui) then
+			pcall(function() focused:ReleaseFocus() end)
+		end
 		if self.Sound then self.Sound:Play("Close") end
 		anim:Tween(self.LeftDock, { Position = UDim2.new(0, -(m.leftWidth + 40), 0, m.marginTop) }, "CloseDock")
 		anim:Tween(self.RightPanel, { Position = UDim2.new(1, m.rightWidth + 40, 0, m.marginTop) }, "CloseDock")
