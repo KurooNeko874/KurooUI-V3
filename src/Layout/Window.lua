@@ -629,7 +629,7 @@ function Window.new(deps, config)
 			end
 		end,
 		OnHide = function()
-			self:SetVisible(false)
+			self:SetVisible(false, true)
 		end,
 	})
 
@@ -1019,7 +1019,7 @@ function Window:PlayOpenAnimation()
 	anim:Tween(self.BottomBar.Container, { Position = m.bottomPos or UDim2.new(0.5, 0, 1, -m.marginBottom) }, "OpenDock")
 end
 
-function Window:SetVisible(state)
+function Window:SetVisible(state, notifyHide)
 	if self.Visible == state or self._animating then
 		return
 	end
@@ -1056,11 +1056,20 @@ function Window:SetVisible(state)
 				self.Root.Visible = false
 				local showFloat = self:IsMobile() or self.ShowFloatingOnPC
 				self.MobileToggle:SetVisible(showFloat)
-				if not showFloat and self.Notifications then
+				-- Notifikasi hide hanya muncul jika ditekan dari tombol Hide di BottomBar (bukan via keybind K)
+				if notifyHide == true and self.Notifications then
 					local keyName = self.ToggleKey and self.ToggleKey.Name or "K"
+					local msg
+					if self:IsMobile() then
+						msg = "Ketuk tombol melayang untuk membuka UI kembali."
+					elseif showFloat then
+						msg = "Tekan tombol [" .. keyName .. "] atau tombol melayang untuk membuka UI kembali."
+					else
+						msg = "Tekan tombol [" .. keyName .. "] untuk membuka UI kembali."
+					end
 					self.Notifications:Notify({
 						Title = "UI Disembunyikan",
-						Content = "Tekan tombol [" .. keyName .. "] untuk membuka UI kembali.",
+						Content = msg,
 						Duration = 2.8,
 						Type = "Info",
 					})
@@ -1098,7 +1107,7 @@ function Window:_syncPlatformVisibility()
 end
 
 function Window:Toggle()
-	self:SetVisible(not self.Visible)
+	self:SetVisible(not self.Visible, false)
 end
 
 function Window:SetMatrixEnabled(state)

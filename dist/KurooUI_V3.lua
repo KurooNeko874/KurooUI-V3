@@ -1,7 +1,7 @@
 --[[
     KurooUI V3 (Tri-Dock Glassmorphism Edition)
     Built from scratch | PC & Mobile Roblox Luau UI Library
-    Generated: 2026-12-31 23:56:27
+    Generated: 2027-01-01 00:13:02
 ]]
 
 local __KUROO_MODULES = {}
@@ -5307,7 +5307,10 @@ function Notification.new(window)
 
 	local self = setmetatable({
 		Window = window,
+		MaxToasts = 3,
 		_toasts = {},
+		_fadingWraps = {},
+		_seq = 0,
 	}, Notification)
 
 	local holder = util.Create("Frame", {
@@ -5355,9 +5358,32 @@ function Notification:Notify(config)
 	local meta = TYPE_META[nType]
 	local accentColor = theme:Get(meta.Token)
 
+	-- Batasi maksimal notifikasi aktif (default 3) agar tidak spam ke bawah
+	local maxToasts = math.max(1, tonumber(self.MaxToasts) or 3)
+	for i = #self._fadingWraps, 1, -1 do
+		local fw = self._fadingWraps[i]
+		if not fw or not fw.Parent then
+			table.remove(self._fadingWraps, i)
+		elseif (#self._toasts + #self._fadingWraps) >= maxToasts then
+			table.remove(self._fadingWraps, i)
+			pcall(function() fw:Destroy() end)
+		end
+	end
+	while #self._toasts >= maxToasts do
+		local oldest = self._toasts[1]
+		if oldest and oldest.Dismiss then
+			oldest.Dismiss(true)
+		else
+			table.remove(self._toasts, 1)
+		end
+	end
+
+	self._seq += 1
+
 	-- Outer wrapper (for smooth height collapse on dismiss)
 	local wrap = util.Create("Frame", {
 		Name = "ToastWrap",
+		LayoutOrder = self._seq,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -5490,32 +5516,71 @@ function Notification:Notify(config)
 	end
 
 	local dismissed = false
-	local function dismiss()
+	local toastHandle = nil
+
+	local function removeFromActiveList()
+		for i = #self._toasts, 1, -1 do
+			if self._toasts[i] == toastHandle then
+				table.remove(self._toasts, i)
+				break
+			end
+		end
+	end
+
+	local function removeFromFadingList()
+		for i = #self._fadingWraps, 1, -1 do
+			if self._fadingWraps[i] == wrap then
+				table.remove(self._fadingWraps, i)
+				break
+			end
+		end
+	end
+
+	local function dismiss(instant)
+		if instant then
+			dismissed = true
+			removeFromActiveList()
+			removeFromFadingList()
+			if wrap and wrap.Parent then
+				wrap:Destroy()
+			end
+			return
+		end
 		if dismissed then
 			return
 		end
 		dismissed = true
+		removeFromActiveList()
+		table.insert(self._fadingWraps, wrap)
 		if card and card.Parent then
 			anim:Tween(card, { Position = UDim2.new(0, 0, 0, -20), BackgroundTransparency = 1 }, "CloseDock")
 		end
 		task.delay(0.22, function()
+			removeFromFadingList()
 			if wrap and wrap.Parent then
 				wrap:Destroy()
 			end
 		end)
 	end
 
+	toastHandle = { Dismiss = dismiss, Wrap = wrap }
+	table.insert(self._toasts, toastHandle)
+
 	-- Click toast to dismiss early
-	window.Signals:Connect(card.MouseButton1Click, dismiss)
+	window.Signals:Connect(card.MouseButton1Click, function()
+		dismiss(false)
+	end)
 
 	-- Animate progress bar across duration
 	if duration > 0 then
 		local progInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 		anim:Tween(progFill, { Size = UDim2.new(0, 0, 1, 0) }, progInfo)
-		task.delay(duration, dismiss)
+		task.delay(duration, function()
+			dismiss(false)
+		end)
 	end
 
-	return { Dismiss = dismiss }
+	return toastHandle
 end
 
 return Notification
@@ -9750,7 +9815,7 @@ function Window.new(deps, config)
 			end
 		end,
 		OnHide = function()
-			self:SetVisible(false)
+			self:SetVisible(false, true)
 		end,
 	})
 
@@ -10140,7 +10205,7 @@ function Window:PlayOpenAnimation()
 	anim:Tween(self.BottomBar.Container, { Position = m.bottomPos or UDim2.new(0.5, 0, 1, -m.marginBottom) }, "OpenDock")
 end
 
-function Window:SetVisible(state)
+function Window:SetVisible(state, notifyHide)
 	if self.Visible == state or self._animating then
 		return
 	end
@@ -10177,11 +10242,20 @@ function Window:SetVisible(state)
 				self.Root.Visible = false
 				local showFloat = self:IsMobile() or self.ShowFloatingOnPC
 				self.MobileToggle:SetVisible(showFloat)
-				if not showFloat and self.Notifications then
+				-- Notifikasi hide hanya muncul jika ditekan dari tombol Hide di BottomBar (bukan via keybind K)
+				if notifyHide == true and self.Notifications then
 					local keyName = self.ToggleKey and self.ToggleKey.Name or "K"
+					local msg
+					if self:IsMobile() then
+						msg = "Ketuk tombol melayang untuk membuka UI kembali."
+					elseif showFloat then
+						msg = "Tekan tombol [" .. keyName .. "] atau tombol melayang untuk membuka UI kembali."
+					else
+						msg = "Tekan tombol [" .. keyName .. "] untuk membuka UI kembali."
+					end
 					self.Notifications:Notify({
 						Title = "UI Disembunyikan",
-						Content = "Tekan tombol [" .. keyName .. "] untuk membuka UI kembali.",
+						Content = msg,
 						Duration = 2.8,
 						Type = "Info",
 					})
@@ -10219,7 +10293,7 @@ function Window:_syncPlatformVisibility()
 end
 
 function Window:Toggle()
-	self:SetVisible(not self.Visible)
+	self:SetVisible(not self.Visible, false)
 end
 
 function Window:SetMatrixEnabled(state)
