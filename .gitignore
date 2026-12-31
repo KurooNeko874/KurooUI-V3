@@ -1,0 +1,12 @@
+# OS & Editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.log
+
+# Roblox Studio local temp/autosave files
+*.rbxl.lock
+*.rbxlx.lock
+*.autosave*

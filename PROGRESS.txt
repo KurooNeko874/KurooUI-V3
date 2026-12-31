@@ -1,0 +1,95 @@
+================================================================
+                KUROOUI V3 — PROGRESS CHECKLIST
+================================================================
+
+LEGENDA STATUS:
+✅ = Selesai
+🔄 = Sedang dikerjakan (In Progress)
+⏳ = Belum dikerjakan
+🛠️ = Perlu diperbaiki / Bug / Revisi
+
+----------------------------------------------------------------
+TAHAP 0 : PERSIAPAN & PERENCANAAN (PRD)
+----------------------------------------------------------------
+✅ Buat folder proyek di Drive E: (KurooUI V3)
+✅ Tentukan blueprint Tri-Dock (Left Dock, Bottom Bar, Right Panel)
+✅ Susun & finalisasi PRD.md (Dark Modern/Glassmorphism, Smooth & Snappy)
+✅ Tentukan aturan Icon (WindUI Icons untuk Tab & tombol penting)
+✅ Tentukan Bottom Utility Bar (4 tombol icon-only: Settings, Theme, Search, Hide merah)
+
+----------------------------------------------------------------
+TAHAP 1 : FOUNDATION & TRI-DOCK SHELL
+----------------------------------------------------------------
+✅ Core/Signals.lua     — Connection manager & clean Destroy
+✅ Core/Utility.lua     — Helper CreateInstance, Drag, SafeFile, SafeParent (Studio/Executor)
+✅ Core/Theme.lua       — Token warna Glassmorphism & 6 preset tema (Kuroo Red, Sakura Blossom, New Year 2027 Special, Kuroo Indigo, Emerald Obsidian, Amber Carbon) + live updater
+✅ Core/Animator.lua    — Preset TweenService (Smooth & Snappy)
+✅ Core/Icons.lua       — WindUI Icons loader (Footagesus/Icons + 54 built-in verified Lucide rbxassetids — tajam 100% di Studio & Executor!)
+✅ Layout/Window.lua    — ScreenGui + responsif PC/Mobile + 3 Dock utama + Header judul bebas custom (tanpa kapsul versi) + Footer Profil User (Avatar Headshot + DisplayName + @Username) + Pemisah otomatis 3 grup tab (NORMAL, PREMIUM ungu, SPECIAL emas)
+✅ Layout/Tab.lua       — Daftar Tab di Left Dock (Icon + Judul + active indicator)
+✅ Layout/Section.lua   — Tombol Section di atas kanan + ScrollingFrame isi section
+✅ Layout/BottomBar.lua — 4 tombol icon-only (Settings, Theme, Search, Hide merah) + tooltip
+✅ Layout/MobileToggle.lua — Floating draggable button (HP) + Keybind Hide/Show (PC)
+✅ Test Tahap 1 di Roblox Studio (PC & Mobile Emulator)
+
+----------------------------------------------------------------
+TAHAP 2 : KOMPONEN DASAR (CORE COMPONENTS)
+----------------------------------------------------------------
+✅ Components/Button.lua    — Tombol aksi + optional deskripsi & icon
+✅ Components/Toggle.lua    — Switch ON/OFF + animasi knob + Flag config
+✅ Components/Slider.lua    — Drag halus PC & touch HP + Increment + Suffix
+✅ Components/Dropdown.lua  — Single-Select & Multi-Select + Search + Refresh
+✅ Components/Input.lua     — Textbox + Numeric-only + Clear button
+✅ Components/Keybind.lua   — Deteksi tombol PC + mode Toggle/Hold/Always
+✅ Test Tahap 2 di Roblox Studio
+
+----------------------------------------------------------------
+TAHAP 3 : KOMPONEN TAMBAHAN (EXTRA COMPONENTS)
+----------------------------------------------------------------
+✅ Components/ColorPicker.lua — HSV picker + Hue bar + Hex/RGB + Preview + Reset
+✅ Components/Paragraph.lua   — Judul + teks multi-baris auto-wrap + updater
+✅ Components/Divider.lua     — Garis pemisah tipis + optional label tengah
+✅ Components/IconGrid.lua    — Grid kotak 1:1 dalam solid 3D glass card + inner recessed frame (3 kolom × maks 4 baris + auto-scroll bila >12 item, tanpa badge, klik lagi untuk unselect/close, AssetId/Icon/Live Player Avatar)
+✅ Systems/Notification.lua   — Toast stack Top-Center (Info, Success, Warning, Error + progress bar)
+✅ Sync Visual Reset          — :Reset() di semua komponen + Window:ResetAllToggles() & Window:ResetAll()
+✅ Test Tahap 3 di Roblox Studio
+
+----------------------------------------------------------------
+TAHAP 4 : SISTEM & PANEL PENGATURAN
+----------------------------------------------------------------
+✅ Systems/ConfigManager.lua — Save, Load, Overwrite, Delete, List, Autoload JSON (Executor FS + Studio fallback)
+✅ Theme Switcher Live       — Ganti tema instan (6 preset termasuk Sakura Blossom & New Year 2027 Special + custom theme) & tersimpan di config
+✅ Global Search             — Pencarian lintas Tab & Section full 3D Embossed Glass Bevel, live theme sync, badge VIP ungu untuk item Premium, staggered slide-in, & SFX
+✅ Panel Settings Bawaan     — Full 3D Embossed Glass Bevel (grid tema self-preview 2×3, config manager, tombol 3D, toggle switch 3D termasuk FPS Watermark, Background Opacity slider 20%-100%, Popup Konfirmasi Unload UI, live theme sync, staggered slide-in, & SFX)
+✅ Systems/Watermark.lua     — Mini FPS | Ping | Jam (HH:MM:SS) Pill 3D Glass (tanpa teks KurooUI, default ON, bisa di-drag PC & Mobile & ter-clamp ketat dalam tepi layar aman, tetap terlihat saat UI di-hide, bisa dimatikan lewat Settings & tersimpan di Config)
+✅ Test Tahap 4 di Roblox Studio
+
+----------------------------------------------------------------
+TAHAP 5 : DEMO, BUNDLER & VERIFIKASI AKHIR
+----------------------------------------------------------------
+✅ Visual Polish Final  — 3D Embossed Glass Bevel ("Kaca Timbul" cahaya atas + bayangan bawah, efek terbalik/tertekan saat aktif, gradasi warna-ke-gelap, floating drop shadow pada semua Dock) + Tipografi global Enum.Font.SpecialElite (CMatrix tetap monospace Code)
+✅ Default Theme Merah  — Kuroo Red (Crimson-to-Dark Gradient Glass) sebagai tema default + Sakura Blossom, New Year 2027 (Special Edition), Kuroo Indigo, Emerald Obsidian, Amber Carbon
+✅ Core/NewYearFX.lua   — Tema Spesial New Year 2027 (Midnight Sky Navy + Champagne Gold): Tumpukan salju 3D + es kristal di bagian atas LeftDock, RightPanel & BottomBar, salju turun halus, micro-fireworks di background, golden shimmer, badge [2027 ★], dan CMatrix edisi khusus angka 2-0-2-7 ★ neon emas!
+✅ Tab Khusus Premium   — Window:Premium({...}) / AddPremiumTab({...}) 100% kaca ungu murni (tab, right panel, shimmer, CMatrix neon ungu, hingga SEMUA komponen di dalamnya tanpa bocor warna tema global!)
+✅ Tab Khusus Special   — Window:Special({...}) / AddSpecialTab({...}) 100% kaca kuning emas 24K murni (tab emas shimmer, right panel emas shimmer, CMatrix neon emas, badge [SPECIAL] di Search, hingga SEMUA komponen di dalamnya tanpa bocor warna tema global!)
+✅ Core/CMatrix.lua     — Animasi hujan CMatrix lebat multi-depth (14 kolom kiri, 24 kolom kanan) dengan teks lebih besar (16px/14px) & warna neon menyala (white-hot glowing head + neon halo stroke) mengikuti tema aktif (saklar ON/OFF di Settings & Config, auto-pause saat UI di-hide)
+✅ Core/Sound.lua (SFX) — Efek suara kaca halus (Tab, Section, Click, Toggle On/Off, Notify, Open/Close) + saklar ON/OFF di Settings & Config
+✅ Staggered Slide I/O  — Animasi Staggered Slide-In & Slide-Out berurutan pada setiap card isi Section saat pindah Tab & pindah Section (arah otomatis + anti-glitch klik cepat)
+✅ Drag & Wheel Scroll  — Tab List & Section Bar bisa di-drag mouse, wheel horizontal (PC), & swipe jari (Mobile)
+✅ examples/Demo.lua    — Script demo lengkap semua komponen & fitur
+✅ tools/build.ps1      — Bundler modular src/ -> single file dist/KurooUI_V3.lua
+✅ README.md            — Dokumentasi lengkap API & contoh siap salin semua komponen, tema, IconGrid, Watermark, Opacity, & bundler
+✅ DESIGN_GUIDELINES.md & AGENTS.md — Buku aturan desain & arsitektur resmi untuk Developer & AI Agent agar pengembangan UI baru selalu 100% seragam + .gitignore siap repo GitHub baru
+✅ dist/KurooUI_V3.lua  — Build final v3.0.0 siap loadstring (301.05 KB)
+✅ Cek Memory Leak      — Verifikasi Signals & Window:Destroy() memutus koneksi bersih 100%
+⏳ Test Final di Executor (PC & Mobile) — Siap dites user di Executor asli
+
+----------------------------------------------------------------
+CATATAN PERBAIKAN (🛠️)
+----------------------------------------------------------------
+✅ [FIXED] Core/Icons.lua: 54 ikon Lucide WindUI asli (rbxassetid) sudah ditanam langsung sebagai fallback lokal — tidak ada lagi ikon kotak (▯) di Roblox Studio maupun offline!
+✅ [FIXED] Layout/BottomBar.lua: Pure icon-only tanpa hover tooltip & kapsul kompak (178px) rapi di tengah bawah.
+✅ [FIXED] Layout/Tab.lua: Bug isi section hilang saat pindah tab lalu kembali ke tab sebelumnya sudah diperbaiki (force restore Content.Visible).
+✅ [FIXED] Components/ColorPicker.lua & Slider.lua: Scroll section kini otomatis terkunci (ScrollingEnabled = false) saat jari menggeser warna/slider di Mobile agar section tidak ikut ter-scroll.
+✅ [FIXED] Layout/Window.lua & Systems/Notification.lua: Mobile Safe Area (CoreUISafeInsets + UIScale adaptif) & gap-centering untuk BottomBar dan Toast agar tidak menabrak Dynamic Island, Roblox Topbar, maupun Right Panel di HP.
+✅ [ADDED] PC vs Mobile Toggle & Keybind: Default ToggleKey PC = K, Floating Open Icon khusus PC bisa di-hide (default OFF di PC, bisa diubah via Settings & tersimpan di Config), dan di Mobile semua Keybind otomatis disembunyikan & dinonaktifkan.
