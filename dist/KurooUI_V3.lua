@@ -1,7 +1,7 @@
 --[[
     KurooUI V3 (Tri-Dock Glassmorphism Edition)
     Built from scratch | PC & Mobile Roblox Luau UI Library
-    Generated: 2027-01-01 00:26:50
+    Generated: 2027-01-01 12:59:55
 ]]
 
 local __KUROO_MODULES = {}
@@ -7674,9 +7674,24 @@ function SettingsPanel.new(window)
 	)
 	self._refreshWatermarkSwitch = refreshWmSwitch
 
+	-- Auto Hide Game UI toggle (Default ON: sembunyikan HUD map + joystick/lompat HP saat UI terbuka)
+	local _, refreshAutoHideSwitch = makeSettingsToggle(
+		ctrlCard,
+		6,
+		"Auto Hide Game UI",
+		function() return window.AutoHideGameUI ~= false end,
+		function()
+			window:SetAutoHideGameUI(not window.AutoHideGameUI)
+			if window.Sound then
+				window.Sound:Play(window.AutoHideGameUI and "ToggleOn" or "ToggleOff")
+			end
+		end
+	)
+	self._refreshAutoHideSwitch = refreshAutoHideSwitch
+
 	-- Background Opacity 3D Glass Slider (20% - 100%, live real-time transparency!)
 	local opWrap = util.Create("Frame", {
-		LayoutOrder = 6,
+		LayoutOrder = 7,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 40),
 		ZIndex = 15,
@@ -9418,7 +9433,7 @@ function Window.new(deps, config)
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 100,
+		DisplayOrder = 999999,
 		Parent = parent,
 	})
 	signals:TrackInstance(screenGui)
@@ -9430,6 +9445,14 @@ function Window.new(deps, config)
 	end
 	self.MatrixEnabled = config.MatrixEnabled ~= false
 	self.WatermarkEnabled = config.Watermark ~= false
+	self.AutoHideGameUI = config.AutoHideGameUI ~= false
+	self._autoHideSuppressed = false
+	self._gameUiHidden = false
+	self._exemptGuis = {} -- [Instance or string] = true
+	self._savedCoreGui = nil
+	self._savedMapGuis = {} -- [ScreenGui] = origEnabled
+	self._mapGuiPropConns = {} -- [ScreenGui] = RBXScriptConnection
+	self._mapGuiAddedConn = nil
 	self.BgOpacity = math.clamp(tonumber(config.Opacity) or 0.92, 0.20, 1.00)
 	self._transitionGen = 0
 
@@ -10173,6 +10196,18 @@ function Window.new(deps, config)
 	-- Entrance animation on creation
 	self:PlayOpenAnimation()
 
+	-- Register cleanup so game UI (map HUDs, TouchGui, CoreGui) is ALWAYS restored on Destroy/Unload
+	signals:AddCleanup(function()
+		self:_restoreGameUI(true)
+	end)
+
+	-- Terapkan Auto Hide Game UI awal saat UI pertama kali terbuka
+	task.defer(function()
+		if self.Visible and self.AutoHideGameUI and self.ScreenGui and self.ScreenGui.Parent then
+			self:_syncGameUIHidden()
+		end
+	end)
+
 	return self
 end
 
@@ -10392,6 +10427,7 @@ function Window:SetVisible(state, notifyHide)
 		end
 		if self.Sound then self.Sound:Play("Open") end
 		self.MobileToggle:SetVisible(false)
+		self:_syncGameUIHidden()
 		self:PlayOpenAnimation()
 		task.delay(0.28, function()
 			self._animating = false
@@ -10403,6 +10439,7 @@ function Window:SetVisible(state, notifyHide)
 			pcall(function() focused:ReleaseFocus() end)
 		end
 		if self.Sound then self.Sound:Play("Close") end
+		self:_syncGameUIHidden()
 		anim:Tween(self.LeftDock, { Position = UDim2.new(0, -(m.leftWidth + 40), 0, m.marginTop) }, "CloseDock")
 		anim:Tween(self.RightPanel, { Position = UDim2.new(1, m.rightWidth + 40, 0, m.marginTop) }, "CloseDock")
 		anim:Tween(self.BottomBar.Container, { Position = m.bottomHiddenPos or UDim2.new(0.5, 0, 1, 70) }, "CloseDock")
@@ -10469,6 +10506,247 @@ function Window:SetMatrixEnabled(state)
 	self.MatrixEnabled = state == true
 	if self.LeftMatrix then self.LeftMatrix:SetEnabled(self.MatrixEnabled) end
 	if self.RightMatrix then self.RightMatrix:SetEnabled(self.MatrixEnabled) end
+end
+
+-- ============================================================
+-- AUTO HIDE GAME UI (Map ScreenGuis + Mobile TouchGui + CoreGui)
+-- Tetap menampilkan ESC Roblox, tombol burger Unibar, dan Mic!
+-- Mendukung dynamic Exempt API agar fitur seperti Pengurang Koin tidak bentrok.
+-- ============================================================
+local HIDDEN_CORE_GUI_TYPES = {
+	Enum.CoreGuiType.Backpack,
+	Enum.CoreGuiType.PlayerList,
+	Enum.CoreGuiType.EmotesMenu,
+	Enum.CoreGuiType.Health,
+	Enum.CoreGuiType.Chat,
+}
+
+function Window:_isGuiExempt(gui)
+	if not gui or not gui:IsA("ScreenGui") then
+		return true
+	end
+	if gui == self.ScreenGui then
+		return true
+	end
+	local name = tostring(gui.Name or "")
+	if string.sub(string.lower(name), 1, 5) == "kuroo" then
+		return true
+	end
+	if self._exemptGuis[gui] or self._exemptGuis[name] then
+		return true
+	end
+	local globalExempt = rawget(_G, "__KurooUI_ExemptGuis")
+	if type(globalExempt) == "table" and (globalExempt[gui] or globalExempt[name]) then
+		return true
+	end
+	return false
+end
+
+function Window:_hideSingleMapGui(gui)
+	if not gui or not gui.Parent or not gui:IsA("ScreenGui") then
+		return
+	end
+	if self:_isGuiExempt(gui) then
+		return
+	end
+	if self._savedMapGuis[gui] == nil then
+		self._savedMapGuis[gui] = gui.Enabled
+	end
+	pcall(function()
+		gui.Enabled = false
+	end)
+	if not self._mapGuiPropConns[gui] then
+		local ok, conn = pcall(function()
+			return gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+				if not self._gameUiHidden then
+					return
+				end
+				if self:_isGuiExempt(gui) then
+					return
+				end
+				if gui.Parent and gui.Enabled then
+					-- Catat bahwa map ingin UI ini aktif agar dikembalikan menyala saat UI kita ditutup
+					self._savedMapGuis[gui] = true
+					pcall(function()
+						gui.Enabled = false
+					end)
+				end
+			end)
+		end)
+		if ok and conn then
+			self._mapGuiPropConns[gui] = conn
+		end
+	end
+end
+
+function Window:_releaseSingleMapGui(gui, forceEnableIfTrue)
+	if not gui then
+		return
+	end
+	local conn = self._mapGuiPropConns[gui]
+	if conn then
+		pcall(function() conn:Disconnect() end)
+		self._mapGuiPropConns[gui] = nil
+	end
+	local orig = self._savedMapGuis[gui]
+	self._savedMapGuis[gui] = nil
+	if gui.Parent then
+		if orig ~= nil then
+			pcall(function() gui.Enabled = orig end)
+		elseif forceEnableIfTrue then
+			pcall(function() gui.Enabled = true end)
+		end
+	end
+end
+
+function Window:_applyHideGameUI()
+	if self._gameUiHidden then
+		return
+	end
+	if self._autoHideSuppressed or rawget(_G, "__KurooHUB_DroneHideUiActive") == true then
+		return
+	end
+	self._gameUiHidden = true
+
+	local starterGui = game:GetService("StarterGui")
+	if not self._savedCoreGui then
+		self._savedCoreGui = {}
+		for _, cgType in ipairs(HIDDEN_CORE_GUI_TYPES) do
+			local ok, cur = pcall(function()
+				return starterGui:GetCoreGuiEnabled(cgType)
+			end)
+			self._savedCoreGui[cgType] = (ok and cur == true)
+		end
+	end
+	for _, cgType in ipairs(HIDDEN_CORE_GUI_TYPES) do
+		pcall(function()
+			starterGui:SetCoreGuiEnabled(cgType, false)
+		end)
+	end
+
+	local lp = self.Utility.Services.Players.LocalPlayer
+	local pgui = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if pgui then
+		for _, child in ipairs(pgui:GetChildren()) do
+			if child:IsA("ScreenGui") then
+				self:_hideSingleMapGui(child)
+			end
+		end
+		if not self._mapGuiAddedConn then
+			local ok, conn = pcall(function()
+				return pgui.ChildAdded:Connect(function(ch)
+					if self._gameUiHidden and ch:IsA("ScreenGui") then
+						task.defer(function()
+							if self._gameUiHidden and ch and ch.Parent then
+								self:_hideSingleMapGui(ch)
+							end
+						end)
+					end
+				end)
+			end)
+			if ok and conn then
+				self._mapGuiAddedConn = conn
+			end
+		end
+	end
+end
+
+function Window:_restoreGameUI(forceRestore)
+	if not self._gameUiHidden and not self._savedCoreGui and next(self._savedMapGuis) == nil then
+		return
+	end
+	self._gameUiHidden = false
+
+	if self._mapGuiAddedConn then
+		pcall(function() self._mapGuiAddedConn:Disconnect() end)
+		self._mapGuiAddedConn = nil
+	end
+	for gui, conn in pairs(self._mapGuiPropConns) do
+		pcall(function() conn:Disconnect() end)
+		self._mapGuiPropConns[gui] = nil
+	end
+
+	local skipVisualRestore = (not forceRestore) and (rawget(_G, "__KurooHUB_DroneHideUiActive") == true)
+	if not skipVisualRestore then
+		local starterGui = game:GetService("StarterGui")
+		if self._savedCoreGui then
+			for cgType, wasOn in pairs(self._savedCoreGui) do
+				pcall(function()
+					starterGui:SetCoreGuiEnabled(cgType, wasOn)
+				end)
+			end
+		end
+		for gui, wasOn in pairs(self._savedMapGuis) do
+			if gui and gui.Parent then
+				pcall(function()
+					gui.Enabled = wasOn
+				end)
+			end
+		end
+	end
+
+	self._savedCoreGui = nil
+	table.clear(self._savedMapGuis)
+end
+
+function Window:_syncGameUIHidden()
+	if self.Visible and self.AutoHideGameUI and not self._autoHideSuppressed then
+		self:_applyHideGameUI()
+	else
+		self:_restoreGameUI(false)
+	end
+end
+
+function Window:SetAutoHideGameUI(state)
+	self.AutoHideGameUI = state == true
+	self:_syncGameUIHidden()
+	if self.SettingsPanel and self.SettingsPanel._refreshAutoHideSwitch then
+		self.SettingsPanel._refreshAutoHideSwitch(true)
+	end
+end
+
+function Window:SetAutoHideSuppressed(suppressed)
+	local nextVal = suppressed == true
+	if self._autoHideSuppressed == nextVal then
+		return
+	end
+	if nextVal then
+		-- Kembalikan dulu UI game ke kondisi asli sebelum sistem lain (misal Drone Hide UI) mengambil snapshot
+		self:_restoreGameUI(true)
+		self._autoHideSuppressed = true
+	else
+		self._autoHideSuppressed = false
+		self:_syncGameUIHidden()
+	end
+end
+
+function Window:SetGuiExempt(guiOrName, exempt)
+	if guiOrName == nil then
+		return
+	end
+	local isExempt = exempt == true
+	self._exemptGuis[guiOrName] = isExempt and true or nil
+
+	local lp = self.Utility.Services.Players.LocalPlayer
+	local pgui = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if not pgui then
+		return
+	end
+
+	local targetGui = nil
+	if typeof(guiOrName) == "Instance" and guiOrName:IsA("ScreenGui") then
+		targetGui = guiOrName
+	elseif type(guiOrName) == "string" then
+		targetGui = pgui:FindFirstChild(guiOrName)
+	end
+
+	if targetGui and targetGui:IsA("ScreenGui") then
+		if isExempt then
+			self:_releaseSingleMapGui(targetGui, true)
+		elseif self._gameUiHidden then
+			self:_hideSingleMapGui(targetGui)
+		end
+	end
 end
 
 function Window:SetWatermarkEnabled(state)
@@ -10618,6 +10896,7 @@ function Window:LoadAutoloadConfig()
 end
 
 function Window:Destroy()
+	self:_restoreGameUI(true)
 	self.Signals:Destroy()
 end
 

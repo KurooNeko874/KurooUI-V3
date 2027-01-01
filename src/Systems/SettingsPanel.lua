@@ -779,9 +779,24 @@ function SettingsPanel.new(window)
 	)
 	self._refreshWatermarkSwitch = refreshWmSwitch
 
+	-- Auto Hide Game UI toggle (Default ON: sembunyikan HUD map + joystick/lompat HP saat UI terbuka)
+	local _, refreshAutoHideSwitch = makeSettingsToggle(
+		ctrlCard,
+		6,
+		"Auto Hide Game UI",
+		function() return window.AutoHideGameUI ~= false end,
+		function()
+			window:SetAutoHideGameUI(not window.AutoHideGameUI)
+			if window.Sound then
+				window.Sound:Play(window.AutoHideGameUI and "ToggleOn" or "ToggleOff")
+			end
+		end
+	)
+	self._refreshAutoHideSwitch = refreshAutoHideSwitch
+
 	-- Background Opacity 3D Glass Slider (20% - 100%, live real-time transparency!)
 	local opWrap = util.Create("Frame", {
-		LayoutOrder = 6,
+		LayoutOrder = 7,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 40),
 		ZIndex = 15,
