@@ -833,6 +833,7 @@ function SettingsPanel.new(window)
 
 	local opHit = util.Create("TextButton", {
 		AutoButtonColor = false,
+		Active = true,
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 0, 0, 18),
 		Size = UDim2.new(1, 0, 0, 20),
@@ -896,6 +897,16 @@ function SettingsPanel.new(window)
 	self._refreshOpacitySlider = refreshOpacitySlider
 
 	local draggingOp = false
+	local activeOpInput = nil
+	local function stopOpDrag()
+		if not draggingOp then return end
+		draggingOp = false
+		activeOpInput = nil
+		if window._activeSlider == opHit then
+			window._activeSlider = nil
+		end
+		body.ScrollingEnabled = true
+	end
 	local function setOpacityFromX(screenX)
 		local absX = opTrack.AbsolutePosition.X
 		local absW = opTrack.AbsoluteSize.X
@@ -908,20 +919,32 @@ function SettingsPanel.new(window)
 
 	signals:Connect(opHit.InputBegan, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if window._activeSlider ~= nil and window._activeSlider ~= opHit then return end
 			draggingOp = true
+			activeOpInput = input
+			window._activeSlider = opHit
 			body.ScrollingEnabled = false
 			setOpacityFromX(input.Position.X)
 		end
 	end)
 	signals:Connect(uis.InputChanged, function(input)
-		if draggingOp and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if not draggingOp or window._activeSlider ~= opHit then return end
+		if activeOpInput and activeOpInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeOpInput then
+				setOpacityFromX(input.Position.X)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement then
 			setOpacityFromX(input.Position.X)
 		end
 	end)
 	signals:Connect(uis.InputEnded, function(input)
-		if draggingOp and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-			draggingOp = false
-			body.ScrollingEnabled = true
+		if not draggingOp then return end
+		if activeOpInput and activeOpInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeOpInput then
+				stopOpDrag()
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			stopOpDrag()
 		end
 	end)
 

@@ -164,11 +164,19 @@ function Tab.new(window, config, SectionModule)
 		})
 
 		local elapsed = isSpecial and 0.85 or 0
+		local shimAccum = 0
+		local isMob = window and window.IsMobile and window:IsMobile() or false
 		signals:Connect(util.Services.RunService.Heartbeat, function(dt)
 			if not btn or not btn.Parent or not window.Visible then
 				return
 			end
-			elapsed = (elapsed + dt) % 2.55
+			shimAccum += dt
+			if isMob and shimAccum < 0.036 then
+				return
+			end
+			local step = shimAccum
+			shimAccum = 0
+			elapsed = (elapsed + step) % 2.55
 			if elapsed <= 1.45 then
 				local p = elapsed / 1.45
 				local eased = p < 0.5 and (2 * p * p) or (1 - ((-2 * p + 2) ^ 2) / 2)

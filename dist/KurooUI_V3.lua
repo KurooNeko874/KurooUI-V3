@@ -1,7 +1,7 @@
 --[[
     KurooUI V3 (Tri-Dock Glassmorphism Edition)
     Built from scratch | PC & Mobile Roblox Luau UI Library
-    Generated: 2027-01-01 12:59:55
+    Generated: 2027-01-02 09:38:30
 ]]
 
 local __KUROO_MODULES = {}
@@ -1511,11 +1511,14 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 	corner.CornerRadius = UDim.new(0, cornerRadius or 14)
 	corner.Parent = layer
 
+	local isMobile = window and window.IsMobile and window:IsMobile() or false
 	local neonSeq = buildNeonColorSequence(self.Color)
-	local count = colCount or 16
+	local baseCount = colCount or 16
+	-- Di HP, kurangi kepadatan kolom & matikan TextStroke mahal agar tidak memicu FRM downgrade render distance Roblox Mobile!
+	local count = isMobile and math.max(5, math.floor(baseCount * 0.45)) or baseCount
 	for i = 1, count do
 		local isFront = (i % 2 == 0)
-		local trailLen = isFront and math.random(9, 13) or math.random(8, 12)
+		local trailLen = isMobile and math.random(6, 9) or (isFront and math.random(9, 13) or math.random(8, 12))
 		local speed = isFront and (math.random(22, 40) / 100) or (math.random(14, 28) / 100)
 		local startY = math.random(-48, 100) / 100
 		local xFrac = (i - 0.5) / count
@@ -1531,9 +1534,9 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 		lbl.TextSize = textSize
 		lbl.LineHeight = 1.04
 		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-		lbl.TextTransparency = isFront and 0.10 or 0.34
+		lbl.TextTransparency = isFront and 0.14 or 0.36
 		lbl.TextStrokeColor3 = self.Color
-		lbl.TextStrokeTransparency = isFront and 0.44 or 0.68
+		lbl.TextStrokeTransparency = isMobile and 1 or (isFront and 0.44 or 0.68)
 		lbl.Text = randomColumnString(trailLen, self._glyphs)
 		lbl.TextXAlignment = Enum.TextXAlignment.Center
 		lbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -1560,17 +1563,24 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 			Speed = speed,
 			IsFront = isFront,
 			TrailLen = trailLen,
-			FlickerTimer = math.random() * 0.16,
+			FlickerTimer = isMobile and (0.35 + math.random() * 0.45) or (math.random() * 0.16),
 		})
 	end
 
 	self.Layer = layer
 
+	local accum = 0
+	local frameInterval = isMobile and 0.042 or 0 -- ~24 FPS ringan di HP, full 60 FPS di PC
 	signals:Connect(window.Utility.Services.RunService.Heartbeat, function(dt)
 		if not self.Enabled or not layer.Parent or not window.Visible then
 			return
 		end
-		local step = math.min(dt, 0.05)
+		accum += dt
+		if frameInterval > 0 and accum < frameInterval then
+			return
+		end
+		local step = math.min(accum, 0.06)
+		accum = 0
 		for _, col in ipairs(self._columns) do
 			col.Y += col.Speed * step
 			if col.Y > 1.08 then
@@ -1582,7 +1592,7 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 
 			col.FlickerTimer -= step
 			if col.FlickerTimer <= 0 then
-				col.FlickerTimer = 0.11 + math.random() * 0.14
+				col.FlickerTimer = isMobile and (0.48 + math.random() * 0.45) or (0.11 + math.random() * 0.14)
 				col.Label.Text = randomColumnString(col.TrailLen, self._glyphs)
 			end
 		end
@@ -2876,11 +2886,12 @@ function Slider.new(section, config)
 		theme:Bind(descLbl, "TextColor3", "TextSecondary")
 	end
 
-	-- Interactive Hitbox (generous height for easy Mobile touch)
+	-- Interactive Hitbox (generous height for easy Mobile touch, Active=true prevents touch bleed)
 	local hitArea = util.Create("TextButton", {
 		Name = "SliderHitArea",
 		LayoutOrder = 3,
 		AutoButtonColor = false,
+		Active = true,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 20),
 		Text = "",
@@ -2951,8 +2962,31 @@ function Slider.new(section, config)
 		})
 	end)
 
-	-- Dragging logic (PC + Mobile)
+	-- Dragging logic (PC + Mobile — strict exclusive drag lock & Touch InputObject tracking!)
 	local dragging = false
+	local activeInput = nil
+	local stateChangedConn = nil
+
+	local function stopDragging()
+		if not dragging then
+			return
+		end
+		dragging = false
+		activeInput = nil
+		if stateChangedConn then
+			pcall(function() stateChangedConn:Disconnect() end)
+			stateChangedConn = nil
+		end
+		if window._activeSlider == self then
+			window._activeSlider = nil
+		end
+		if self.Section and self.Section.Content then
+			self.Section.Content.ScrollingEnabled = true
+		end
+		if knob and knob.Parent then
+			anim:Tween(knob, { Size = UDim2.fromOffset(14, 14) }, "Hover")
+		end
+	end
 
 	local function updateFromX(posX)
 		local absPos = barBg.AbsolutePosition.X
@@ -2966,37 +3000,86 @@ function Slider.new(section, config)
 	end
 
 	signals:Connect(hitArea.InputBegan, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			if self.Section and self.Section.Content then
-				self.Section.Content.ScrollingEnabled = false
-			end
-			anim:Tween(knob, { Size = UDim2.fromOffset(17, 17) }, "Hover")
-			updateFromX(input.Position.X)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if not window.Visible then
+			return
+		end
+		if self.Section and self.Section.Content and not self.Section.Content.Visible then
+			return
+		end
+		-- Cegah slider lain ikut terseret saat 1 slider sedang digeser di layar sentuh HP
+		if window._activeSlider ~= nil and window._activeSlider ~= self then
+			return
+		end
+		-- Pastikan sentuhan benar-benar berada di dalam area vertikal slider ini
+		local hy = hitArea.AbsolutePosition.Y
+		local hh = hitArea.AbsoluteSize.Y
+		if hh > 0 and (input.Position.Y < hy - 4 or input.Position.Y > hy + hh + 4) then
+			return
+		end
+
+		dragging = true
+		activeInput = input
+		window._activeSlider = self
+		if self.Section and self.Section.Content then
+			self.Section.Content.ScrollingEnabled = false
+		end
+		anim:Tween(knob, { Size = UDim2.fromOffset(17, 17) }, "Hover")
+		updateFromX(input.Position.X)
+
+		if stateChangedConn then
+			pcall(function() stateChangedConn:Disconnect() end)
+			stateChangedConn = nil
+		end
+		local okConn, conn = pcall(function()
+			return input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+				if input.UserInputState == Enum.UserInputState.End
+					or input.UserInputState == Enum.UserInputState.Cancel then
+					if activeInput == input then
+						stopDragging()
+					end
+				end
+			end)
+		end)
+		if okConn and conn then
+			stateChangedConn = conn
 		end
 	end)
 
 	signals:Connect(uis.InputChanged, function(input)
-		if not dragging then
+		if not dragging or window._activeSlider ~= self then
 			return
 		end
-		if input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch then
+		if not window.Visible or (self.Section and self.Section.Content and not self.Section.Content.Visible) then
+			stopDragging()
+			return
+		end
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeInput then
+				updateFromX(input.Position.X)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement then
 			updateFromX(input.Position.X)
 		end
 	end)
 
 	signals:Connect(uis.InputEnded, function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			dragging = false
-			if self.Section and self.Section.Content then
-				self.Section.Content.ScrollingEnabled = true
+		if not dragging then
+			return
+		end
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeInput then
+				stopDragging()
 			end
-			anim:Tween(knob, { Size = UDim2.fromOffset(14, 14) }, "Hover")
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			stopDragging()
 		end
 	end)
+
+	self._stopDragging = stopDragging
 
 	window:RegisterElement({
 		Type = "Slider",
@@ -3045,6 +3128,9 @@ function Slider:Reset(silent)
 end
 
 function Slider:Destroy()
+	if self._stopDragging then
+		self._stopDragging()
+	end
 	if self.Frame then
 		self.Frame:Destroy()
 	end
@@ -7728,6 +7814,7 @@ function SettingsPanel.new(window)
 
 	local opHit = util.Create("TextButton", {
 		AutoButtonColor = false,
+		Active = true,
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 0, 0, 18),
 		Size = UDim2.new(1, 0, 0, 20),
@@ -7791,6 +7878,16 @@ function SettingsPanel.new(window)
 	self._refreshOpacitySlider = refreshOpacitySlider
 
 	local draggingOp = false
+	local activeOpInput = nil
+	local function stopOpDrag()
+		if not draggingOp then return end
+		draggingOp = false
+		activeOpInput = nil
+		if window._activeSlider == opHit then
+			window._activeSlider = nil
+		end
+		body.ScrollingEnabled = true
+	end
 	local function setOpacityFromX(screenX)
 		local absX = opTrack.AbsolutePosition.X
 		local absW = opTrack.AbsoluteSize.X
@@ -7803,20 +7900,32 @@ function SettingsPanel.new(window)
 
 	signals:Connect(opHit.InputBegan, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if window._activeSlider ~= nil and window._activeSlider ~= opHit then return end
 			draggingOp = true
+			activeOpInput = input
+			window._activeSlider = opHit
 			body.ScrollingEnabled = false
 			setOpacityFromX(input.Position.X)
 		end
 	end)
 	signals:Connect(uis.InputChanged, function(input)
-		if draggingOp and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if not draggingOp or window._activeSlider ~= opHit then return end
+		if activeOpInput and activeOpInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeOpInput then
+				setOpacityFromX(input.Position.X)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement then
 			setOpacityFromX(input.Position.X)
 		end
 	end)
 	signals:Connect(uis.InputEnded, function(input)
-		if draggingOp and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-			draggingOp = false
-			body.ScrollingEnabled = true
+		if not draggingOp then return end
+		if activeOpInput and activeOpInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeOpInput then
+				stopOpDrag()
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			stopOpDrag()
 		end
 	end)
 
@@ -8845,11 +8954,19 @@ function Tab.new(window, config, SectionModule)
 		})
 
 		local elapsed = isSpecial and 0.85 or 0
+		local shimAccum = 0
+		local isMob = window and window.IsMobile and window:IsMobile() or false
 		signals:Connect(util.Services.RunService.Heartbeat, function(dt)
 			if not btn or not btn.Parent or not window.Visible then
 				return
 			end
-			elapsed = (elapsed + dt) % 2.55
+			shimAccum += dt
+			if isMob and shimAccum < 0.036 then
+				return
+			end
+			local step = shimAccum
+			shimAccum = 0
+			elapsed = (elapsed + step) % 2.55
 			if elapsed <= 1.45 then
 				local p = elapsed / 1.45
 				local eased = p < 0.5 and (2 * p * p) or (1 - ((-2 * p + 2) ^ 2) / 2)
@@ -9895,9 +10012,18 @@ function Window.new(deps, config)
 	self.RightShimmerBar = rightShimmerBar
 
 	local rShimElapsed = 0
+	local rShimAccum = 0
 	signals:Connect(Utility.Services.RunService.Heartbeat, function(dt)
 		if not rightShimmerWrap.Visible or not self.Visible then
 			return
+		end
+		if self:IsMobile() then
+			rShimAccum = rShimAccum + dt
+			if rShimAccum < 0.036 then
+				return
+			end
+			dt = rShimAccum
+			rShimAccum = 0
 		end
 		rShimElapsed = (rShimElapsed + dt) % 2.90
 		if rShimElapsed <= 1.70 then

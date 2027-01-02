@@ -61,11 +61,14 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 	corner.CornerRadius = UDim.new(0, cornerRadius or 14)
 	corner.Parent = layer
 
+	local isMobile = window and window.IsMobile and window:IsMobile() or false
 	local neonSeq = buildNeonColorSequence(self.Color)
-	local count = colCount or 16
+	local baseCount = colCount or 16
+	-- Di HP, kurangi kepadatan kolom & matikan TextStroke mahal agar tidak memicu FRM downgrade render distance Roblox Mobile!
+	local count = isMobile and math.max(5, math.floor(baseCount * 0.45)) or baseCount
 	for i = 1, count do
 		local isFront = (i % 2 == 0)
-		local trailLen = isFront and math.random(9, 13) or math.random(8, 12)
+		local trailLen = isMobile and math.random(6, 9) or (isFront and math.random(9, 13) or math.random(8, 12))
 		local speed = isFront and (math.random(22, 40) / 100) or (math.random(14, 28) / 100)
 		local startY = math.random(-48, 100) / 100
 		local xFrac = (i - 0.5) / count
@@ -81,9 +84,9 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 		lbl.TextSize = textSize
 		lbl.LineHeight = 1.04
 		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-		lbl.TextTransparency = isFront and 0.10 or 0.34
+		lbl.TextTransparency = isFront and 0.14 or 0.36
 		lbl.TextStrokeColor3 = self.Color
-		lbl.TextStrokeTransparency = isFront and 0.44 or 0.68
+		lbl.TextStrokeTransparency = isMobile and 1 or (isFront and 0.44 or 0.68)
 		lbl.Text = randomColumnString(trailLen, self._glyphs)
 		lbl.TextXAlignment = Enum.TextXAlignment.Center
 		lbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -110,17 +113,24 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 			Speed = speed,
 			IsFront = isFront,
 			TrailLen = trailLen,
-			FlickerTimer = math.random() * 0.16,
+			FlickerTimer = isMobile and (0.35 + math.random() * 0.45) or (math.random() * 0.16),
 		})
 	end
 
 	self.Layer = layer
 
+	local accum = 0
+	local frameInterval = isMobile and 0.042 or 0 -- ~24 FPS ringan di HP, full 60 FPS di PC
 	signals:Connect(window.Utility.Services.RunService.Heartbeat, function(dt)
 		if not self.Enabled or not layer.Parent or not window.Visible then
 			return
 		end
-		local step = math.min(dt, 0.05)
+		accum += dt
+		if frameInterval > 0 and accum < frameInterval then
+			return
+		end
+		local step = math.min(accum, 0.06)
+		accum = 0
 		for _, col in ipairs(self._columns) do
 			col.Y += col.Speed * step
 			if col.Y > 1.08 then
@@ -132,7 +142,7 @@ function CMatrix.new(parentFrame, colCount, initialColor, signals, window, corne
 
 			col.FlickerTimer -= step
 			if col.FlickerTimer <= 0 then
-				col.FlickerTimer = 0.11 + math.random() * 0.14
+				col.FlickerTimer = isMobile and (0.48 + math.random() * 0.45) or (0.11 + math.random() * 0.14)
 				col.Label.Text = randomColumnString(col.TrailLen, self._glyphs)
 			end
 		end

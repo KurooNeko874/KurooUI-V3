@@ -137,11 +137,12 @@ function Slider.new(section, config)
 		theme:Bind(descLbl, "TextColor3", "TextSecondary")
 	end
 
-	-- Interactive Hitbox (generous height for easy Mobile touch)
+	-- Interactive Hitbox (generous height for easy Mobile touch, Active=true prevents touch bleed)
 	local hitArea = util.Create("TextButton", {
 		Name = "SliderHitArea",
 		LayoutOrder = 3,
 		AutoButtonColor = false,
+		Active = true,
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 20),
 		Text = "",
@@ -212,8 +213,31 @@ function Slider.new(section, config)
 		})
 	end)
 
-	-- Dragging logic (PC + Mobile)
+	-- Dragging logic (PC + Mobile — strict exclusive drag lock & Touch InputObject tracking!)
 	local dragging = false
+	local activeInput = nil
+	local stateChangedConn = nil
+
+	local function stopDragging()
+		if not dragging then
+			return
+		end
+		dragging = false
+		activeInput = nil
+		if stateChangedConn then
+			pcall(function() stateChangedConn:Disconnect() end)
+			stateChangedConn = nil
+		end
+		if window._activeSlider == self then
+			window._activeSlider = nil
+		end
+		if self.Section and self.Section.Content then
+			self.Section.Content.ScrollingEnabled = true
+		end
+		if knob and knob.Parent then
+			anim:Tween(knob, { Size = UDim2.fromOffset(14, 14) }, "Hover")
+		end
+	end
 
 	local function updateFromX(posX)
 		local absPos = barBg.AbsolutePosition.X
@@ -227,37 +251,86 @@ function Slider.new(section, config)
 	end
 
 	signals:Connect(hitArea.InputBegan, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			if self.Section and self.Section.Content then
-				self.Section.Content.ScrollingEnabled = false
-			end
-			anim:Tween(knob, { Size = UDim2.fromOffset(17, 17) }, "Hover")
-			updateFromX(input.Position.X)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if not window.Visible then
+			return
+		end
+		if self.Section and self.Section.Content and not self.Section.Content.Visible then
+			return
+		end
+		-- Cegah slider lain ikut terseret saat 1 slider sedang digeser di layar sentuh HP
+		if window._activeSlider ~= nil and window._activeSlider ~= self then
+			return
+		end
+		-- Pastikan sentuhan benar-benar berada di dalam area vertikal slider ini
+		local hy = hitArea.AbsolutePosition.Y
+		local hh = hitArea.AbsoluteSize.Y
+		if hh > 0 and (input.Position.Y < hy - 4 or input.Position.Y > hy + hh + 4) then
+			return
+		end
+
+		dragging = true
+		activeInput = input
+		window._activeSlider = self
+		if self.Section and self.Section.Content then
+			self.Section.Content.ScrollingEnabled = false
+		end
+		anim:Tween(knob, { Size = UDim2.fromOffset(17, 17) }, "Hover")
+		updateFromX(input.Position.X)
+
+		if stateChangedConn then
+			pcall(function() stateChangedConn:Disconnect() end)
+			stateChangedConn = nil
+		end
+		local okConn, conn = pcall(function()
+			return input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+				if input.UserInputState == Enum.UserInputState.End
+					or input.UserInputState == Enum.UserInputState.Cancel then
+					if activeInput == input then
+						stopDragging()
+					end
+				end
+			end)
+		end)
+		if okConn and conn then
+			stateChangedConn = conn
 		end
 	end)
 
 	signals:Connect(uis.InputChanged, function(input)
-		if not dragging then
+		if not dragging or window._activeSlider ~= self then
 			return
 		end
-		if input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch then
+		if not window.Visible or (self.Section and self.Section.Content and not self.Section.Content.Visible) then
+			stopDragging()
+			return
+		end
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeInput then
+				updateFromX(input.Position.X)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement then
 			updateFromX(input.Position.X)
 		end
 	end)
 
 	signals:Connect(uis.InputEnded, function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			dragging = false
-			if self.Section and self.Section.Content then
-				self.Section.Content.ScrollingEnabled = true
+		if not dragging then
+			return
+		end
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.Touch then
+			if input == activeInput then
+				stopDragging()
 			end
-			anim:Tween(knob, { Size = UDim2.fromOffset(14, 14) }, "Hover")
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			stopDragging()
 		end
 	end)
+
+	self._stopDragging = stopDragging
 
 	window:RegisterElement({
 		Type = "Slider",
@@ -306,6 +379,9 @@ function Slider:Reset(silent)
 end
 
 function Slider:Destroy()
+	if self._stopDragging then
+		self._stopDragging()
+	end
 	if self.Frame then
 		self.Frame:Destroy()
 	end

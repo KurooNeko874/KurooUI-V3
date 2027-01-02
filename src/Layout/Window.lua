@@ -525,9 +525,18 @@ function Window.new(deps, config)
 	self.RightShimmerBar = rightShimmerBar
 
 	local rShimElapsed = 0
+	local rShimAccum = 0
 	signals:Connect(Utility.Services.RunService.Heartbeat, function(dt)
 		if not rightShimmerWrap.Visible or not self.Visible then
 			return
+		end
+		if self:IsMobile() then
+			rShimAccum = rShimAccum + dt
+			if rShimAccum < 0.036 then
+				return
+			end
+			dt = rShimAccum
+			rShimAccum = 0
 		end
 		rShimElapsed = (rShimElapsed + dt) % 2.90
 		if rShimElapsed <= 1.70 then
